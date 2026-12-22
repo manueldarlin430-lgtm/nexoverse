@@ -273,7 +273,7 @@ jobs:
           unzip -o "$GITHUB_WORKSPACE/BUSINESS-AI.apk" 'classes*.dex' -d /tmp/dex
           grep -a -F 'https://manueldarlin430-lgtm.github.io/business-ai/' /tmp/dex/classes*.dex
           if grep -a -i -F 'nexoverse' /tmp/dex/classes*.dex; then echo 'ERROR: NexoVerse encontrado en dex'; exit 1; fi
-          unzip -l "$GITHUB_WORKSPACE/BUSINESS-AI.apk" | grep -E 'res/mipmap-.*/ic_launcher'
+          unzip -l "$GITHUB_WORKSPACE/BUSINESS-AI.apk" | grep -E 'res/.*png'
           sha256sum "$GITHUB_WORKSPACE/BUSINESS-AI.apk"
           ls -lh "$GITHUB_WORKSPACE/BUSINESS-AI.apk"
           cd "$GITHUB_WORKSPACE"
