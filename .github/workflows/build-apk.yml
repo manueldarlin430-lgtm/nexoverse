@@ -23,12 +23,35 @@ jobs:
           include ':app'
           EOF
           cat > build.gradle <<'EOF'
-          buildscript { repositories { google(); mavenCentral() } dependencies { classpath 'com.android.tools.build:gradle:8.7.3' } }
-          allprojects { repositories { google(); mavenCentral() } }
+          buildscript {
+            repositories {
+              google()
+              mavenCentral()
+            }
+            dependencies {
+              classpath 'com.android.tools.build:gradle:8.7.3'
+            }
+          }
+          allprojects {
+            repositories {
+              google()
+              mavenCentral()
+            }
+          }
           EOF
           cat > app/build.gradle <<'EOF'
           apply plugin: 'com.android.application'
-          android { namespace 'com.nexoverse'; compileSdk 34; defaultConfig { applicationId 'com.nexoverse'; minSdk 24; targetSdk 34; versionCode 2; versionName '1.1' } }
+          android {
+            namespace 'com.nexoverse'
+            compileSdk 34
+            defaultConfig {
+              applicationId 'com.nexoverse'
+              minSdk 24
+              targetSdk 34
+              versionCode 2
+              versionName '1.1'
+            }
+          }
           EOF
           mkdir -p app/src/main
           cat > app/src/main/AndroidManifest.xml <<'EOF'
