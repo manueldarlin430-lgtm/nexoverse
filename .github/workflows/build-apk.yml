@@ -1,4 +1,4 @@
-name: Build BUSINESS AI APK v1.2
+name: Build BUSINESS AI APK v1.3
 "on":
   workflow_dispatch:
   push:
@@ -18,11 +18,38 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
-      - name: Build and verify BUSINESS AI APK
+      - name: Build and verify BUSINESS AI APK v1.3
         run: |
           set -euxo pipefail
-          rm -rf /tmp/business-ai && mkdir -p /tmp/business-ai/app/src/main/java/com/businessai/daniel /tmp/business-ai/app/src/main/res/values /tmp/business-ai/app/src/main/res/drawable /tmp/business-ai/app/src/main/res/mipmap-anydpi-v26
+          rm -rf /tmp/business-ai
+          mkdir -p /tmp/business-ai/app/src/main/java/com/businessai/daniel /tmp/business-ai/app/src/main/res/values /tmp/business-ai/app/src/main/res/mipmap-mdpi /tmp/business-ai/app/src/main/res/mipmap-hdpi /tmp/business-ai/app/src/main/res/mipmap-xhdpi /tmp/business-ai/app/src/main/res/mipmap-xxhdpi /tmp/business-ai/app/src/main/res/mipmap-xxxhdpi
           cd /tmp/business-ai
+          keytool -genkeypair -v -keystore /tmp/business-ai/debug.keystore -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -storepass android -keypass android -dname "CN=Android Debug,O=Android,C=US"
+          python3 <<'PY'
+          import struct, zlib, os
+          B=["11110","10001","10001","11110","10001","10001","11110"]
+          def chunk(t,d):
+              c=struct.pack(">I",len(d))+t+d
+              return c+struct.pack(">I",zlib.crc32(t+d)&0xffffffff)
+          def png(path,size):
+              cell=max(1,size//10)
+              ox=(size-5*cell)//2; oy=(size-7*cell)//2
+              raw=b""
+              for y in range(size):
+                  raw+=b"\x00"
+                  for x in range(size):
+                      px=(11,95,255)
+                      gx=(x-ox)//cell; gy=(y-oy)//cell
+                      if 0<=gx<5 and 0<=gy<7 and B[gy][gx]=="1": px=(255,255,255)
+                      raw+=bytes(px)
+              data=b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",size,size,8,2,0,0,0))+chunk(b"IDAT",zlib.compress(raw))+chunk(b"IEND",b"")
+              open(path,"wb").write(data)
+          for name,size in [("mdpi",48),("hdpi",72),("xhdpi",96),("xxhdpi",144),("xxxhdpi",192)]:
+              d="app/src/main/res/mipmap-"+name
+              png(os.path.join(d,"ic_launcher.png"),size)
+              png(os.path.join(d,"ic_launcher_round.png"),size)
+          PY
+          ls -lh app/src/main/res/mipmap-*/ic_launcher*.png
           cat > settings.gradle <<'EOF'
           rootProject.name = 'business-ai'
           include ':app'
@@ -38,13 +65,25 @@ jobs:
             compileSdk 34
             defaultConfig {
               applicationId 'com.businessai.daniel'
-              minSdk 24
-              targetSdk 34
-              versionCode 3
-              versionName '1.2'
+              minSdk 21
+              targetSdk 28
+              versionCode 4
+              versionName '1.3'
             }
-            buildTypes { debug { minifyEnabled false } }
-            compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+            signingConfigs {
+              debug {
+                storeFile file('/tmp/business-ai/debug.keystore')
+                storePassword 'android'
+                keyAlias 'androiddebugkey'
+                keyPassword 'android'
+                v1SigningEnabled true
+                v2SigningEnabled true
+                v3SigningEnabled false
+                v4SigningEnabled false
+              }
+            }
+            buildTypes { debug { minifyEnabled false; signingConfig signingConfigs.debug } }
+            compileOptions { sourceCompatibility JavaVersion.VERSION_1_8; targetCompatibility JavaVersion.VERSION_1_8 }
           }
           EOF
           cat > app/src/main/AndroidManifest.xml <<'EOF'
@@ -52,7 +91,7 @@ jobs:
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
             <uses-permission android:name="android.permission.INTERNET" />
             <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-            <application android:label="@string/app_name" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round" android:theme="@style/AppTheme" android:usesCleartextTraffic="false" android:allowBackup="true" android:supportsRtl="true">
+            <application android:label="BUSINESS AI" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher" android:theme="@android:style/Theme.Light.NoActionBar" android:allowBackup="true" android:supportsRtl="true" android:hardwareAccelerated="true">
               <activity android:name=".MainActivity" android:exported="true" android:configChanges="orientation|screenSize|keyboardHidden">
                 <intent-filter>
                   <action android:name="android.intent.action.MAIN" />
@@ -62,44 +101,11 @@ jobs:
             </application>
           </manifest>
           EOF
-          cat > app/src/main/res/values/strings.xml <<'EOF'
-          <?xml version="1.0" encoding="utf-8"?><resources><string name="app_name">BUSINESS AI</string></resources>
-          EOF
-          cat > app/src/main/res/values/colors.xml <<'EOF'
-          <?xml version="1.0" encoding="utf-8"?><resources><color name="launcher_background">#0B5FFF</color><color name="colorPrimary">#0B5FFF</color><color name="colorPrimaryDark">#073B9E</color><color name="colorAccent">#00C2A8</color></resources>
-          EOF
-          cat > app/src/main/res/values/themes.xml <<'EOF'
-          <?xml version="1.0" encoding="utf-8"?><resources><style name="AppTheme" parent="android:Theme.Material.Light.NoActionBar"><item name="android:colorPrimary">@color/colorPrimary</item><item name="android:colorPrimaryDark">@color/colorPrimaryDark</item><item name="android:colorAccent">@color/colorAccent</item><item name="android:statusBarColor">@color/colorPrimaryDark</item><item name="android:navigationBarColor">@color/colorPrimaryDark</item><item name="android:windowLightStatusBar">false</item></style></resources>
-          EOF
-          cat > app/src/main/res/drawable/ic_launcher_foreground.xml <<'EOF'
-          <?xml version="1.0" encoding="utf-8"?>
-          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-            <path android:pathData="M36,27 L36,81" android:strokeColor="#FFFFFF" android:strokeWidth="10" android:strokeLineCap="round" />
-            <path android:pathData="M36,27 L57,27 A13,13 0 1,1 57,53 L36,53" android:strokeColor="#FFFFFF" android:strokeWidth="10" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" />
-            <path android:pathData="M36,53 L60,53 A14,14 0 1,1 60,81 L36,81" android:strokeColor="#FFFFFF" android:strokeWidth="10" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" />
-          </vector>
-          EOF
-          cat > app/src/main/res/drawable/ic_launcher_legacy.xml <<'EOF'
-          <?xml version="1.0" encoding="utf-8"?>
-          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-            <path android:pathData="M0,0 L108,0 L108,108 L0,108 Z" android:fillColor="#0B5FFF" />
-            <path android:pathData="M36,27 L36,81" android:strokeColor="#FFFFFF" android:strokeWidth="10" android:strokeLineCap="round" />
-            <path android:pathData="M36,27 L57,27 A13,13 0 1,1 57,53 L36,53" android:strokeColor="#FFFFFF" android:strokeWidth="10" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" />
-            <path android:pathData="M36,53 L60,53 A14,14 0 1,1 60,81 L36,81" android:strokeColor="#FFFFFF" android:strokeWidth="10" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" />
-          </vector>
-          EOF
-          mkdir -p app/src/main/res/mipmap-anydpi app/src/main/res/mipmap-anydpi-v26
-          printf '%s\n' '<?xml version="1.0" encoding="utf-8"?><adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"><background android:drawable="@color/launcher_background"/><foreground android:drawable="@drawable/ic_launcher_foreground"/></adaptive-icon>' > app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
-          cp app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
-          printf '%s\n' '<?xml version="1.0" encoding="utf-8"?><bitmap xmlns:android="http://schemas.android.com/apk/res/android" android:src="@drawable/ic_launcher_legacy"/>' > /tmp/unused.xml
-          cp app/src/main/res/drawable/ic_launcher_legacy.xml app/src/main/res/mipmap-anydpi/ic_launcher.xml
-          cp app/src/main/res/drawable/ic_launcher_legacy.xml app/src/main/res/mipmap-anydpi/ic_launcher_round.xml
           cat > app/src/main/java/com/businessai/daniel/MainActivity.java <<'EOF'
           package com.businessai.daniel;
           import android.app.Activity;
           import android.os.Bundle;
           import android.webkit.WebChromeClient;
-          import android.webkit.WebResourceRequest;
           import android.webkit.WebSettings;
           import android.webkit.WebView;
           import android.webkit.WebViewClient;
@@ -112,15 +118,13 @@ jobs:
               WebSettings s = webView.getSettings();
               s.setJavaScriptEnabled(true);
               s.setDomStorageEnabled(true);
-              s.setDatabaseEnabled(true);
               s.setLoadWithOverviewMode(true);
               s.setUseWideViewPort(true);
               s.setBuiltInZoomControls(true);
               s.setDisplayZoomControls(false);
-              s.setMediaPlaybackRequiresUserGesture(false);
               webView.setWebChromeClient(new WebChromeClient());
               webView.setWebViewClient(new WebViewClient() {
-                @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) { return false; }
+                @Override public boolean shouldOverrideUrlLoading(WebView view, String url) { return false; }
               });
               if (savedInstanceState == null) webView.loadUrl("https://manueldarlin430-lgtm.github.io/business-ai/");
               else webView.restoreState(savedInstanceState);
@@ -134,25 +138,37 @@ jobs:
           cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/BUSINESS-AI.apk"
           cd "$GITHUB_WORKSPACE"
           ls -lh BUSINESS-AI.apk
-          unzip -l BUSINESS-AI.apk
+          stat -c 'APK_SIZE_BYTES=%s' BUSINESS-AI.apk
+          unzip -l BUSINESS-AI.apk | tee /tmp/unzip.txt
+          grep -E 'mipmap-mdpi.*ic_launcher\.png' /tmp/unzip.txt
+          grep -E 'mipmap-hdpi.*ic_launcher\.png' /tmp/unzip.txt
+          grep -E 'mipmap-xhdpi.*ic_launcher\.png' /tmp/unzip.txt
+          grep -E 'mipmap-xxhdpi.*ic_launcher\.png' /tmp/unzip.txt
+          grep -E 'mipmap-xxxhdpi.*ic_launcher\.png' /tmp/unzip.txt
           for dex in $(unzip -Z1 BUSINESS-AI.apk 'classes*.dex'); do unzip -p BUSINESS-AI.apk "$dex"; done | strings | grep -F 'https://manueldarlin430-lgtm.github.io/business-ai/'
           BUILD_TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           echo "Build tools: $BUILD_TOOLS"
-          "$BUILD_TOOLS/apksigner" verify --verbose BUSINESS-AI.apk
+          "$BUILD_TOOLS/apksigner" verify --verbose BUSINESS-AI.apk | tee /tmp/apksigner.txt
+          grep -F 'Verified using v1 scheme (JAR signing): true' /tmp/apksigner.txt
+          grep -F 'Verified using v2 scheme (APK Signature Scheme v2): true' /tmp/apksigner.txt
           "$BUILD_TOOLS/aapt" dump badging BUSINESS-AI.apk | tee /tmp/badging.txt
-          grep -F "package: name='com.businessai.daniel' versionCode='3' versionName='1.2'" /tmp/badging.txt
+          grep -F "package: name='com.businessai.daniel' versionCode='4' versionName='1.3'" /tmp/badging.txt
+          grep -F "sdkVersion:'21'" /tmp/badging.txt
+          grep -F "targetSdkVersion:'28'" /tmp/badging.txt
           grep -F "application-label:'BUSINESS AI'" /tmp/badging.txt
           grep -F "launchable-activity: name='com.businessai.daniel.MainActivity'" /tmp/badging.txt
-      - name: Publish release v1.2
+      - name: Publish release v1.3
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euxo pipefail
-          NOTES='BUSINESS AI v1.2 (com.businessai.daniel). Corrección de instalación: nuevo applicationId para evitar conflicto con com.nexoverse/versiones anteriores, icono, tema y recursos Android normales. Descarga BUSINESS-AI.apk y toca Instalar. Si Android pide permiso para instalar apps desconocidas, permítelo solo para esta descarga. La instalación final se confirma en el teléfono.'
-          if gh release view v1.2 >/dev/null 2>&1; then
-            gh release upload v1.2 BUSINESS-AI.apk --clobber
-            gh release edit v1.2 --title 'BUSINESS AI v1.2' --notes "$NOTES"
+          ls -lh BUSINESS-AI.apk
+          stat -c 'APK_SIZE_BYTES=%s' BUSINESS-AI.apk
+          NOTES='BUSINESS AI v1.3 ultracompatible (com.businessai.daniel, versionCode 4). minSdk 21, targetSdk 28, compileSdk 34, firma APK v1 y v2, icono PNG normal en todas las densidades, tema de plataforma simple y WebView. Descarga BUSINESS-AI.apk y toca Instalar. Si Android pide permiso para instalar apps desconocidas, permítelo solo para esta descarga. No se afirma la instalación en un equipo concreto hasta probarla en ese equipo.'
+          if gh release view v1.3 >/dev/null 2>&1; then
+            gh release upload v1.3 BUSINESS-AI.apk --clobber
+            gh release edit v1.3 --title 'BUSINESS AI v1.3' --notes "$NOTES"
           else
-            gh release create v1.2 BUSINESS-AI.apk --title 'BUSINESS AI v1.2' --notes "$NOTES"
+            gh release create v1.3 BUSINESS-AI.apk --title 'BUSINESS AI v1.3' --notes "$NOTES"
           fi
-          gh release view v1.2 --json url,assets
+          gh release view v1.3 --json url,assets
