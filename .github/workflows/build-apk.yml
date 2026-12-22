@@ -135,7 +135,7 @@ jobs:
           cd "$GITHUB_WORKSPACE"
           ls -lh BUSINESS-AI.apk
           unzip -l BUSINESS-AI.apk
-          unzip -p BUSINESS-AI.apk classes.dex | strings | grep -F 'https://manueldarlin430-lgtm.github.io/business-ai/'
+          for dex in $(unzip -Z1 BUSINESS-AI.apk 'classes*.dex'); do unzip -p BUSINESS-AI.apk "$dex"; done | strings | grep -F 'https://manueldarlin430-lgtm.github.io/business-ai/'
           BUILD_TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           echo "Build tools: $BUILD_TOOLS"
           "$BUILD_TOOLS/apksigner" verify --verbose BUSINESS-AI.apk
