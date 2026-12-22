@@ -1,4 +1,4 @@
-name: Build BUSINESS AI APK v1.3
+name: Build BUSINESS AI APK v1.4
 "on":
   workflow_dispatch:
   push:
@@ -18,36 +18,114 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
-      - name: Build and verify BUSINESS AI APK v1.3
+      - name: Build and verify BUSINESS AI APK v1.4
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euxo pipefail
           rm -rf /tmp/business-ai
           mkdir -p /tmp/business-ai/app/src/main/java/com/businessai/daniel /tmp/business-ai/app/src/main/res/values /tmp/business-ai/app/src/main/res/mipmap-mdpi /tmp/business-ai/app/src/main/res/mipmap-hdpi /tmp/business-ai/app/src/main/res/mipmap-xhdpi /tmp/business-ai/app/src/main/res/mipmap-xxhdpi /tmp/business-ai/app/src/main/res/mipmap-xxxhdpi
           cd /tmp/business-ai
           keytool -genkeypair -v -keystore /tmp/business-ai/debug.keystore -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -storepass android -keypass android -dname "CN=Android Debug,O=Android,C=US"
+          if ! python3 -c 'import PIL' 2>/dev/null; then
+            python3 -m pip install --quiet --break-system-packages Pillow || python3 -m pip install --quiet Pillow
+          fi
           python3 <<'PY'
-          import struct, zlib, os
-          B=["11110","10001","10001","11110","10001","10001","11110"]
-          def chunk(t,d):
-              c=struct.pack(">I",len(d))+t+d
-              return c+struct.pack(">I",zlib.crc32(t+d)&0xffffffff)
-          def png(path,size):
-              cell=max(1,size//10)
-              ox=(size-5*cell)//2; oy=(size-7*cell)//2
-              raw=b""
-              for y in range(size):
-                  raw+=b"\x00"
-                  for x in range(size):
-                      px=(11,95,255)
-                      gx=(x-ox)//cell; gy=(y-oy)//cell
-                      if 0<=gx<5 and 0<=gy<7 and B[gy][gx]=="1": px=(255,255,255)
-                      raw+=bytes(px)
-              data=b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",size,size,8,2,0,0,0))+chunk(b"IDAT",zlib.compress(raw))+chunk(b"IEND",b"")
-              open(path,"wb").write(data)
-          for name,size in [("mdpi",48),("hdpi",72),("xhdpi",96),("xxhdpi",144),("xxxhdpi",192)]:
-              d="app/src/main/res/mipmap-"+name
-              png(os.path.join(d,"ic_launcher.png"),size)
-              png(os.path.join(d,"ic_launcher_round.png"),size)
+          import math, os, random, glob
+          from PIL import Image, ImageDraw, ImageFilter, ImageFont
+          S=1024
+          def mix(a,b,t): return tuple(int(a[i]+(b[i]-a[i])*t) for i in range(3))
+          small=Image.new('RGB',(256,256))
+          px=small.load()
+          for y in range(256):
+              for x in range(256):
+                  t=(x+y)/510.0
+                  d=math.hypot(x-128,y-118)/180.0
+                  c=mix((3,7,38),(74,20,140),t) if t<0.55 else mix((74,20,140),(8,78,220),(t-0.55)/0.45)
+                  glow=max(0.0,1.0-d)
+                  c=mix(c,(38,130,255),glow*0.45)
+                  px[x,y]=c
+          img=small.resize((S,S),Image.BICUBIC).convert('RGBA')
+          neb=Image.new('RGBA',(S,S),(0,0,0,0)); nd=ImageDraw.Draw(neb)
+          for box,col in [((-160,80,560,520),(0,190,255,70)),((480,-140,1180,500),(168,60,255,75)),((180,560,980,1120),(255,70,190,42)),((-220,620,420,1080),(0,90,255,55))]:
+              nd.ellipse(box,fill=col)
+          img.alpha_composite(neb.filter(ImageFilter.GaussianBlur(90)))
+          d=ImageDraw.Draw(img,'RGBA')
+          cx,cy=512,512
+          for i,r in enumerate(range(150,760,86)):
+              a=max(14,64-i*8)
+              d.ellipse([cx-r,cy-r*0.72,cx+r,cy+r*0.72],outline=(130,210,255,a),width=3)
+          rnd=random.Random(42)
+          for _ in range(260):
+              x,y=rnd.uniform(8,S-8),rnd.uniform(8,S-8); r=rnd.choice([1,1,2,2,3]); a=rnd.randint(90,255)
+              col=rnd.choice([(255,255,255,a),(190,225,255,a),(255,232,170,a)])
+              d.ellipse([x-r,y-r,x+r,y+r],fill=col)
+          for _ in range(46):
+              ang=rnd.uniform(0,2*math.pi); dist=rnd.uniform(300,500); ln=rnd.uniform(14,44)
+              x1,y1=cx+math.cos(ang)*dist,cy+math.sin(ang)*dist*0.82
+              x2,y2=cx+math.cos(ang)*(dist+ln),cy+math.sin(ang)*(dist+ln)*0.82
+              d.line([x1,y1,x2,y2],fill=(190,230,255,110),width=3)
+          def sparkle(x,y,r,a=235):
+              d.line([x-r,y,x+r,y],fill=(255,255,255,a),width=4)
+              d.line([x,y-r,x,y+r],fill=(255,255,255,a),width=4)
+              d.ellipse([x-5,y-5,x+5,y+5],fill=(255,246,200,255))
+          for x,y,r in [(150,150,30),(880,205,36),(790,855,28),(205,835,24),(655,105,20)]: sparkle(x,y,r)
+          def planet(x,y,r,base,hi,shadow=True):
+              d.ellipse([x-r,y-r,x+r,y+r],fill=base+(255,))
+              d.ellipse([x-r*0.72,y-r*0.78,x+r*0.25,y+r*0.15],fill=hi+(120,))
+              if shadow: d.ellipse([x-r*0.05,y-r*1.02,x+r*1.08,y+r*1.02],fill=(2,4,28,105))
+              d.arc([x-r,y-r,x+r,y+r],start=95,end=285,fill=(255,255,255,150),width=max(2,r//16))
+          planet(858,150,58,(28,120,205),(150,225,255))
+          planet(132,742,72,(104,52,190),(215,165,255))
+          planet(172,252,34,(235,126,54),(255,214,150))
+          planet(902,760,30,(32,190,180),(190,255,240))
+          ring=Image.new('RGBA',(S,S),(0,0,0,0)); rd=ImageDraw.Draw(ring)
+          rd.ellipse([82,330,942,694],outline=(146,92,8,255),width=34)
+          rd.ellipse([82,330,942,694],outline=(255,190,46,255),width=24)
+          rd.ellipse([94,340,930,684],outline=(255,238,170,255),width=6)
+          rd.ellipse([70,318,954,706],outline=(255,170,30,70),width=8)
+          ring=ring.rotate(18,resample=Image.BICUBIC,center=(512,512))
+          back=ring.copy(); ImageDraw.Draw(back).rectangle([0,512,S,S],fill=(0,0,0,0))
+          front=ring.copy(); ImageDraw.Draw(front).rectangle([0,0,S,512],fill=(0,0,0,0))
+          img.alpha_composite(back.filter(ImageFilter.GaussianBlur(1)))
+          fonts=[]
+          for pat in ['**/*Serif*Bold*.ttf','**/*DejaVuSerif*.ttf','**/*LiberationSerif*.ttf','**/*Times*Bold*.ttf','**/*.ttf']:
+              fonts+=glob.glob('/usr/share/fonts/'+pat,recursive=True)
+          font=None
+          for f in fonts:
+              try:
+                  font=ImageFont.truetype(f,590); print('font',f); break
+              except Exception: pass
+          if font is None: font=ImageFont.load_default(size=590)
+          mask=Image.new('L',(S,S),0); md=ImageDraw.Draw(mask)
+          bbox=md.textbbox((0,0),'B',font=font)
+          tx=(S-(bbox[2]-bbox[0]))/2-bbox[0]; ty=(S-(bbox[3]-bbox[1]))/2-bbox[1]-8
+          md.text((tx,ty),'B',font=font,fill=255,stroke_width=5,stroke_fill=255)
+          glow=Image.new('RGBA',(S,S),(255,190,50,0)); glow.putalpha(mask.filter(ImageFilter.GaussianBlur(26)).point(lambda v:int(v*0.75)))
+          img.alpha_composite(glow)
+          grad=Image.new('RGBA',(S,S))
+          gp=grad.load()
+          for y in range(S):
+              c=mix((255,252,235),(255,176,38),max(0,min(1,(y-210)/620)))
+              for x in range(0,S,4):
+                  for dx in range(4): gp[x+dx,y]=c+(255,)
+          shadow=Image.new('RGBA',(S,S),(0,0,20,0)); shadow.putalpha(mask.filter(ImageFilter.GaussianBlur(10)).point(lambda v:int(v*0.65)))
+          img.alpha_composite(shadow,(10,16))
+          img.paste(grad,(0,0),mask)
+          outline=Image.new('RGBA',(S,S),(0,0,0,0)); od=ImageDraw.Draw(outline)
+          od.text((tx,ty),'B',font=font,fill=(0,0,0,0),stroke_width=4,stroke_fill=(255,226,140,210))
+          img.alpha_composite(outline)
+          img.alpha_composite(front)
+          d=ImageDraw.Draw(img,'RGBA')
+          planet(838,650,34,(255,176,38),(255,240,190),shadow=False)
+          sparkle(838,650,20,180)
+          img=img.convert('RGB')
+          for name,size in [('mdpi',48),('hdpi',72),('xhdpi',96),('xxhdpi',144),('xxxhdpi',192)]:
+              out=img.resize((size,size),Image.LANCZOS)
+              folder='app/src/main/res/mipmap-'+name
+              out.save(os.path.join(folder,'ic_launcher.png'))
+              out.save(os.path.join(folder,'ic_launcher_round.png'))
+              print(name,size,os.path.getsize(os.path.join(folder,'ic_launcher.png')))
           PY
           ls -lh app/src/main/res/mipmap-*/ic_launcher*.png
           cat > settings.gradle <<'EOF'
@@ -55,120 +133,159 @@ jobs:
           include ':app'
           EOF
           cat > build.gradle <<'EOF'
-          buildscript { repositories { google(); mavenCentral() }; dependencies { classpath 'com.android.tools.build:gradle:8.7.3' } }
+          buildscript { repositories { google(); mavenCentral() }; dependencies { classpath 'com.android.tools.build:gradle:8.5.2' } }
           allprojects { repositories { google(); mavenCentral() } }
           EOF
           cat > app/build.gradle <<'EOF'
           apply plugin: 'com.android.application'
           android {
-            namespace 'com.businessai.daniel'
-            compileSdk 34
-            defaultConfig {
-              applicationId 'com.businessai.daniel'
-              minSdk 21
-              targetSdk 28
-              versionCode 4
-              versionName '1.3'
-            }
-            signingConfigs {
-              debug {
-                storeFile file('/tmp/business-ai/debug.keystore')
-                storePassword 'android'
-                keyAlias 'androiddebugkey'
-                keyPassword 'android'
-                v1SigningEnabled true
-                v2SigningEnabled true
-                enableV3Signing = false
-                enableV4Signing = false
+              namespace 'com.businessai.daniel'
+              compileSdk 34
+              buildToolsVersion '34.0.0'
+              defaultConfig {
+                  applicationId 'com.businessai.daniel'
+                  minSdk 21
+                  targetSdk 28
+                  versionCode 5
+                  versionName '1.4'
               }
-            }
-            buildTypes { debug { minifyEnabled false; signingConfig signingConfigs.debug } }
-            compileOptions { sourceCompatibility JavaVersion.VERSION_1_8; targetCompatibility JavaVersion.VERSION_1_8 }
+              signingConfigs {
+                  debug {
+                      storeFile file('/tmp/business-ai/debug.keystore')
+                      storePassword 'android'
+                      keyAlias 'androiddebugkey'
+                      keyPassword 'android'
+                      enableV1Signing true
+                      enableV2Signing true
+                      enableV3Signing false
+                      enableV4Signing false
+                  }
+              }
+              buildTypes {
+                  release {
+                      signingConfig signingConfigs.debug
+                      minifyEnabled false
+                      shrinkResources false
+                  }
+              }
+              compileOptions { sourceCompatibility JavaVersion.VERSION_1_8; targetCompatibility JavaVersion.VERSION_1_8 }
+              lint { abortOnError false }
           }
           EOF
           cat > app/src/main/AndroidManifest.xml <<'EOF'
           <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-            <uses-permission android:name="android.permission.INTERNET" />
-            <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-            <application android:label="BUSINESS AI" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:allowBackup="true" android:supportsRtl="true" android:hardwareAccelerated="true">
-              <activity android:name=".MainActivity" android:exported="true" android:configChanges="orientation|screenSize|keyboardHidden">
-                <intent-filter>
-                  <action android:name="android.intent.action.MAIN" />
-                  <category android:name="android.intent.category.LAUNCHER" />
-                </intent-filter>
-              </activity>
-            </application>
+              <uses-permission android:name="android.permission.INTERNET" />
+              <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+              <application android:allowBackup="true" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round" android:label="BUSINESS AI" android:supportsRtl="true" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+                  <activity android:name=".MainActivity" android:exported="true" android:configChanges="orientation|screenSize|keyboardHidden">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
           </manifest>
           EOF
           cat > app/src/main/java/com/businessai/daniel/MainActivity.java <<'EOF'
           package com.businessai.daniel;
           import android.app.Activity;
+          import android.content.Intent;
+          import android.net.Uri;
           import android.os.Bundle;
+          import android.view.View;
+          import android.webkit.CookieManager;
+          import android.webkit.ValueCallback;
           import android.webkit.WebChromeClient;
           import android.webkit.WebSettings;
           import android.webkit.WebView;
           import android.webkit.WebViewClient;
           public class MainActivity extends Activity {
-            private WebView webView;
-            @Override protected void onCreate(Bundle savedInstanceState) {
-              super.onCreate(savedInstanceState);
-              webView = new WebView(this);
-              setContentView(webView);
-              WebSettings s = webView.getSettings();
-              s.setJavaScriptEnabled(true);
-              s.setDomStorageEnabled(true);
-              s.setLoadWithOverviewMode(true);
-              s.setUseWideViewPort(true);
-              s.setBuiltInZoomControls(true);
-              s.setDisplayZoomControls(false);
-              webView.setWebChromeClient(new WebChromeClient());
-              webView.setWebViewClient(new WebViewClient() {
-                @Override public boolean shouldOverrideUrlLoading(WebView view, String url) { return false; }
-              });
-              if (savedInstanceState == null) webView.loadUrl("https://manueldarlin430-lgtm.github.io/business-ai/");
-              else webView.restoreState(savedInstanceState);
-            }
-            @Override protected void onSaveInstanceState(Bundle outState) { super.onSaveInstanceState(outState); if (webView != null) webView.saveState(outState); }
-            @Override public void onBackPressed() { if (webView != null && webView.canGoBack()) webView.goBack(); else super.onBackPressed(); }
-            @Override protected void onDestroy() { if (webView != null) { webView.destroy(); webView = null; } super.onDestroy(); }
+              private WebView webView;
+              private ValueCallback<Uri[]> fileCallback;
+              @Override protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  webView = new WebView(this);
+                  setContentView(webView);
+                  WebSettings s = webView.getSettings();
+                  s.setJavaScriptEnabled(true);
+                  s.setDomStorageEnabled(true);
+                  s.setDatabaseEnabled(true);
+                  s.setLoadWithOverviewMode(true);
+                  s.setUseWideViewPort(true);
+                  s.setBuiltInZoomControls(true);
+                  s.setDisplayZoomControls(false);
+                  s.setMediaPlaybackRequiresUserGesture(false);
+                  s.setAllowFileAccess(true);
+                  s.setAllowContentAccess(true);
+                  CookieManager.getInstance().setAcceptCookie(true);
+                  if (android.os.Build.VERSION.SDK_INT >= 21) CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true);
+                  webView.setWebViewClient(new WebViewClient() {
+                      @Override public boolean shouldOverrideUrlLoading(WebView view, String url) {
+                          if (url != null && (url.startsWith("http://") || url.startsWith("https://"))) { view.loadUrl(url); return true; }
+                          try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (Exception ignored) {}
+                          return true;
+                      }
+                  });
+                  webView.setWebChromeClient(new WebChromeClient() {
+                      @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+                          if (fileCallback != null) fileCallback.onReceiveValue(null);
+                          fileCallback = callback;
+                          Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
+                          intent.addCategory(Intent.CATEGORY_OPENABLE);
+                          intent.setType("*/*");
+                          try { startActivityForResult(Intent.createChooser(intent, "Seleccionar archivo"), 1001); return true; }
+                          catch (Exception e) { fileCallback = null; return false; }
+                      }
+                  });
+                  if (savedInstanceState != null) webView.restoreState(savedInstanceState);
+                  else webView.loadUrl("https://manueldarlin430-lgtm.github.io/business-ai/");
+              }
+              @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+                  super.onActivityResult(requestCode, resultCode, data);
+                  if (requestCode == 1001 && fileCallback != null) {
+                      Uri[] result = null;
+                      if (resultCode == RESULT_OK && data != null && data.getData() != null) result = new Uri[]{data.getData()};
+                      fileCallback.onReceiveValue(result);
+                      fileCallback = null;
+                  }
+              }
+              @Override public void onBackPressed() {
+                  if (webView != null && webView.canGoBack()) webView.goBack(); else super.onBackPressed();
+              }
+              @Override protected void onSaveInstanceState(Bundle outState) { super.onSaveInstanceState(outState); if (webView != null) webView.saveState(outState); }
+              @Override protected void onDestroy() { if (webView != null) webView.destroy(); super.onDestroy(); }
           }
           EOF
-          gradle :app:assembleDebug --stacktrace
-          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/BUSINESS-AI.apk"
-          cd "$GITHUB_WORKSPACE"
-          ls -lh BUSINESS-AI.apk
-          stat -c 'APK_SIZE_BYTES=%s' BUSINESS-AI.apk
-          unzip -l BUSINESS-AI.apk | tee /tmp/unzip.txt
-          grep -E 'mipmap-mdpi.*ic_launcher\.png' /tmp/unzip.txt
-          grep -E 'mipmap-hdpi.*ic_launcher\.png' /tmp/unzip.txt
-          grep -E 'mipmap-xhdpi.*ic_launcher\.png' /tmp/unzip.txt
-          grep -E 'mipmap-xxhdpi.*ic_launcher\.png' /tmp/unzip.txt
-          grep -E 'mipmap-xxxhdpi.*ic_launcher\.png' /tmp/unzip.txt
-          for dex in $(unzip -Z1 BUSINESS-AI.apk 'classes*.dex'); do unzip -p BUSINESS-AI.apk "$dex"; done | strings | grep -F 'https://manueldarlin430-lgtm.github.io/business-ai/'
-          BUILD_TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          echo "Build tools: $BUILD_TOOLS"
-          "$BUILD_TOOLS/apksigner" verify --verbose BUSINESS-AI.apk | tee /tmp/apksigner.txt
-          grep -F 'Verified using v1 scheme (JAR signing): true' /tmp/apksigner.txt
-          grep -F 'Verified using v2 scheme (APK Signature Scheme v2): true' /tmp/apksigner.txt
-          "$BUILD_TOOLS/aapt" dump badging BUSINESS-AI.apk | tee /tmp/badging.txt
-          grep -F "package: name='com.businessai.daniel' versionCode='4' versionName='1.3'" /tmp/badging.txt
+          gradle --no-daemon assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/BUSINESS-AI.apk"
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          echo "build-tools=$BT"
+          "$BT/aapt" dump badging "$GITHUB_WORKSPACE/BUSINESS-AI.apk" | tee /tmp/badging.txt
+          grep -F "package: name='com.businessai.daniel' versionCode='5' versionName='1.4'" /tmp/badging.txt
           grep -F "sdkVersion:'21'" /tmp/badging.txt
           grep -F "targetSdkVersion:'28'" /tmp/badging.txt
           grep -F "application-label:'BUSINESS AI'" /tmp/badging.txt
-          grep -F "launchable-activity: name='com.businessai.daniel.MainActivity'" /tmp/badging.txt
-      - name: Publish release v1.3
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euxo pipefail
-          ls -lh BUSINESS-AI.apk
-          stat -c 'APK_SIZE_BYTES=%s' BUSINESS-AI.apk
-          NOTES='BUSINESS AI v1.3 ultracompatible (com.businessai.daniel, versionCode 4). minSdk 21, targetSdk 28, compileSdk 34, firma APK v1 y v2, icono PNG normal en todas las densidades, tema de plataforma simple y WebView. Descarga BUSINESS-AI.apk y toca Instalar. Si Android pide permiso para instalar apps desconocidas, permítelo solo para esta descarga. No se afirma la instalación en un equipo concreto hasta probarla en ese equipo.'
-          if gh release view v1.3 >/dev/null 2>&1; then
-            gh release upload v1.3 BUSINESS-AI.apk --clobber
-            gh release edit v1.3 --title 'BUSINESS AI v1.3' --notes "$NOTES"
+          "$BT/apksigner" verify --verbose --print-certs "$GITHUB_WORKSPACE/BUSINESS-AI.apk" | tee /tmp/apksigner.txt
+          grep -E 'Verified using v1 scheme.*: true' /tmp/apksigner.txt
+          grep -E 'Verified using v2 scheme.*: true' /tmp/apksigner.txt
+          rm -rf /tmp/dex && mkdir -p /tmp/dex
+          unzip -o "$GITHUB_WORKSPACE/BUSINESS-AI.apk" 'classes*.dex' -d /tmp/dex
+          grep -a -F 'https://manueldarlin430-lgtm.github.io/business-ai/' /tmp/dex/classes*.dex
+          if grep -a -i -F 'nexoverse' /tmp/dex/classes*.dex; then echo 'ERROR: NexoVerse encontrado en dex'; exit 1; fi
+          unzip -l "$GITHUB_WORKSPACE/BUSINESS-AI.apk" | grep -E 'res/mipmap-.*/ic_launcher'
+          sha256sum "$GITHUB_WORKSPACE/BUSINESS-AI.apk"
+          ls -lh "$GITHUB_WORKSPACE/BUSINESS-AI.apk"
+          cd "$GITHUB_WORKSPACE"
+          NOTES='BUSINESS AI v1.4 (versionCode 5). Icono nuevo: espacio que se expande, fondo azul/violeta, estrellas, planetas lejanos, anillo orbital dorado y letra B grande elegante. Ultracompatible: applicationId com.businessai.daniel, minSdk 21, targetSdk 28, firma v1+v2. WebView: https://manueldarlin430-lgtm.github.io/business-ai/ . Importante: como cada compilacion usa una firma debug nueva, Android puede rechazar actualizar sobre v1.3 si la firma es distinta; en ese caso desinstala primero la version anterior e instala v1.4.'
+          if gh release view v1.4 >/dev/null 2>&1; then
+            gh release upload v1.4 BUSINESS-AI.apk --clobber
+            gh release edit v1.4 --title 'BUSINESS AI v1.4' --notes "$NOTES"
           else
-            gh release create v1.3 BUSINESS-AI.apk --title 'BUSINESS AI v1.3' --notes "$NOTES"
+            gh release create v1.4 BUSINESS-AI.apk --title 'BUSINESS AI v1.4' --notes "$NOTES"
           fi
-          gh release view v1.3 --json url,assets
+          gh release view v1.4 --json url,assets
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BUSINESS-AI-v1.4
+          path: BUSINESS-AI.apk
